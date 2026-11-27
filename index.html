@@ -49,6 +49,7 @@
     </div>
     </div>
     <div id="ww2hud" class="hidden"></div>
+    <div id="modernhud" class="hidden"></div>
     <div id="popups"></div>
     <div id="feed" aria-live="polite"></div>
     <div id="banner" aria-live="assertive"><h2 id="bannerTitle"></h2><p id="bannerSub"></p></div>
@@ -94,17 +95,28 @@
           <button id="ww2Btn" type="button">SELECT MISSION</button>
           <p class="hi">MUTE <kbd>M</kbd> · PAUSE <kbd>P</kbd>/<kbd>Esc</kbd></p>
         </section>
+        <section class="mode">
+          <h2>SILENT WAR</h2>
+          <p class="mdesc">After WWII. A game of hide and seek between nuclear submarines under the Arctic ice, then grey-zone hybrid war over Baltic seabed cables with an AIP boat and drones.</p>
+          <ul class="tips">
+            <li>Passive sonar only gives you a bearing. Listen longer, or manoeuvre, and the range solution sharpens.</li>
+            <li>Everyone is listening. Speed, cavitation, pings and torpedo launches fill their awareness meters.</li>
+            <li>Ballistic-missile boats turn round to clear their baffles (a "Crazy Ivan"). When one turns, stop.</li>
+            <li>Hybrid war has rules of engagement. Photograph the evidence, transmit it, and let the coast guard act.</li>
+          </ul>
+          <button id="modernBtn" type="button">SELECT OPERATION</button>
+        </section>
       </div>
     </div>
   </div>
 
   <div id="missions" class="overlay hidden">
     <div class="card wide">
-      <h1 class="h1s">WWII PATROL</h1>
-      <p class="tag">Choose your patrol</p>
+      <h1 class="h1s" id="missionsTitle">WWII PATROL</h1>
+      <p class="tag" id="missionsTag">Choose your patrol</p>
       <div id="missionList" class="missionlist"></div>
-      <label class="opt"><input type="checkbox" id="tdcAssist" checked> TDC assist: the gyro angle is set automatically for the tracked target (K toggles in game)</label>
-      <div class="controls ww2c">
+      <label class="opt ww2opt"><input type="checkbox" id="tdcAssist" checked> TDC assist: the gyro angle is set automatically for the tracked target (K toggles in game)</label>
+      <div class="controls ww2c ww2opt">
         <div><kbd>W</kbd>/<kbd>S</kbd> Engine telegraph</div>
         <div><kbd>A</kbd>/<kbd>D</kbd> Rudder</div>
         <div><kbd>1</kbd> Surface · <kbd>2</kbd> Periscope depth</div>
@@ -115,6 +127,20 @@
         <div><kbd>Space</kbd> Fire · <kbd>E</kbd> Spread of 3</div>
         <div><kbd>G</kbd> Deck gun / flak (hold)</div>
         <div><kbd>Q</kbd> Decoy · <kbd>X</kbd> All stop</div>
+        <div><kbd>T</kbd> Time compression · <kbd>Z</kbd> Plot range</div>
+        <div><kbd>RMB</kbd>/<kbd>←</kbd><kbd>→</kbd> Look · <kbd>Wheel</kbd> Zoom</div>
+      </div>
+      <div class="controls ww2c modopt">
+        <div><kbd>W</kbd>/<kbd>S</kbd> Speed orders · <kbd>X</kbd> stop</div>
+        <div><kbd>A</kbd>/<kbd>D</kbd> Rudder · <kbd>R</kbd>/<kbd>F</kbd> depth fine</div>
+        <div><kbd>1</kbd> Periscope · <kbd>2</kbd>/<kbd>3</kbd> above/below layer · <kbd>4</kbd> deep</div>
+        <div><kbd>C</kbd> Emergency deep · <kbd>B</kbd> Emergency blow</div>
+        <div><kbd>Tab</kbd> Select contact · <kbd>Space</kbd> Torpedo</div>
+        <div><kbd>Q</kbd> Decoy · <kbd>E</kbd> Active ping (loud!)</div>
+        <div><kbd>Y</kbd> Towed array · <kbd>N</kbd> Snorkel (AIP)</div>
+        <div><kbd>V</kbd> Periscope · <kbd>G</kbd> Photo · <kbd>H</kbd> Transmit</div>
+        <div><kbd>U</kbd> Fly drone / back · <kbd>J</kbd> Recall drone</div>
+        <div><kbd>L</kbd> Missile launch (SSBN)</div>
         <div><kbd>T</kbd> Time compression · <kbd>Z</kbd> Plot range</div>
         <div><kbd>RMB</kbd>/<kbd>←</kbd><kbd>→</kbd> Look · <kbd>Wheel</kbd> Zoom</div>
       </div>

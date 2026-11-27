@@ -839,15 +839,20 @@ export const WW2 = {
 
   /** Remove every WWII entity (keeps the mode's static helpers). */
   clear() {
+    const dispose = (obj) => obj && obj.traverse && obj.traverse((n) => {
+      if (n.geometry) n.geometry.dispose();
+      if (n.material) (Array.isArray(n.material) ? n.material : [n.material]).forEach((m) => m.dispose());
+    });
     for (const list of ENTITY_LISTS()) {
       for (const o of list) {
+        dispose(o.mesh);
         if (o.mesh && o.mesh.parent) o.mesh.parent.remove(o.mesh);
         if (o.light) { o.light.intensity = 0; o.light.userData.busy = false; }
       }
       list.length = 0;
     }
     W.convoys.length = 0;
-    if (G.player && G.player.mesh && G.player.mesh.parent) G.scene.remove(G.player.mesh);
+    if (G.player && G.player.mesh && G.player.mesh.parent) { if (W.active) dispose(G.player.mesh); G.scene.remove(G.player.mesh); }
     if (aimLine) { aimLine.visible = false; interceptMark.visible = false; }
   },
 

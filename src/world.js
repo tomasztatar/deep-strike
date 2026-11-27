@@ -77,11 +77,60 @@ function coastalHeight(x, z) {
   return h;
 }
 
+// ---------- Arctic: deep basin under an ice canopy with pressure-ridge keels and one polynya ----------
+function arcticHeight(x, z) {
+  return -560 + fbm(x * 0.0011 + 2, z * 0.0011 + 8) * 140;
+}
+export const ICE = { keels: [], polynya: { x: 2600, z: 2200, r: 160 } };
+{
+  let s2 = 777;
+  const r2 = () => (s2 = (s2 * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < 70; i++) {
+    const a = r2() * Math.PI * 2, d = Math.sqrt(r2()) * 6500;
+    const k = { x: Math.cos(a) * d, z: Math.sin(a) * d, r: 70 + r2() * 160, d: 14 + r2() * 30 };
+    if (Math.hypot(k.x - ICE.polynya.x, k.z - ICE.polynya.z) < ICE.polynya.r + k.r + 60) continue;
+    if (Math.hypot(k.x, k.z) < 400) continue;
+    ICE.keels.push(k);
+  }
+}
+/** Ice draft (m below the surface) at x/z. 0 inside the polynya. Only meaningful for the 'arctic' profile. */
+export function iceDraft(x, z) {
+  const p = ICE.polynya;
+  if (Math.hypot(x - p.x, z - p.z) < p.r) return 0;
+  let d = 3;
+  for (const k of ICE.keels) {
+    const dx = x - k.x, dz = z - k.z, rr = k.r * 0.8;
+    const q = (dx * dx + dz * dz) / (rr * rr);
+    if (q < 1) d = Math.max(d, 2.5 + k.d * (1 - Math.sqrt(q)));
+  }
+  return d;
+}
+
+// ---------- Baltic: shallow, murky, a deep trench below the halocline, coast to the north ----------
+export const BALTIC_ISLANDS = [{ x: -800, z: -2900, h: 75, r: 230 }, { x: 2700, z: -2400, h: 60, r: 180 }, { x: -3300, z: 1200, h: 50, r: 160 }];
+export function balticCoastZ(x) {
+  return 3600 + 250 * Math.sin(x * 0.0012) + (fbm(x * 0.003, 1.7) - 0.5) * 300;
+}
+function balticHeight(x, z) {
+  let h = -60 + (fbm(x * 0.0008 + 11, z * 0.0008 - 4) - 0.5) * 40 + (vnoise(x * 0.004, z * 0.004) - 0.5) * 6;
+  h -= 52 * Math.exp(-(((x + 1900) / 650) ** 2));
+  h += 34 * Math.exp(-(((x - 2000) / 900) ** 2 + ((z - 200) / 1100) ** 2));
+  const d = z - balticCoastZ(x);
+  h = Math.max(h, d * 0.11 + 1.5 + (d > 0 ? fbm(x * 0.004, z * 0.004) * 30 * smoothstep(0, 300, d) : 0));
+  for (const isl of BALTIC_ISLANDS) {
+    const q = ((x - isl.x) ** 2 + (z - isl.z) ** 2) / (isl.r * isl.r);
+    if (q < 9) h += (isl.h + 40) * Math.exp(-q);
+  }
+  return h;
+}
+
 let profile = 'arcade';
 /** Seabed (or land) height at world x/z for the active terrain profile. */
 export function heightAt(x, z) {
   if (profile === 'ocean') return oceanHeight(x, z);
   if (profile === 'coastal') return coastalHeight(x, z);
+  if (profile === 'arctic') return arcticHeight(x, z);
+  if (profile === 'baltic') return balticHeight(x, z);
   return arcadeHeight(x, z);
 }
 export const getProfile = () => profile;
@@ -146,6 +195,21 @@ function rayTexture() {
 
 // ---------- lighting environments ----------
 const ENVS = {
+  arctic: {
+    sky: false, light: 0.35, shallow: 0x1b5866, deep: 0x020c12, ice: true, fogMul: 1.1,
+    hemiSky: 0xbfe6ff, hemiGround: 0x0a1418, hemi: 1.2, sunColor: 0xdff4ff, sun: 1.2, sunDir: [200, 900, 300],
+    fogAbove: 0xc8d8e0, fogAboveDensity: 0.0008, skyTop: 0x6d8fae, skyHorizon: 0xd6e4ec, sea: 0x163848, stars: false, rays: 0,
+  },
+  baltic: {
+    sky: true, light: 0.75, shallow: 0x2f6152, deep: 0x07160f, fogMul: 1.9,
+    hemiSky: 0xc4ccd2, hemiGround: 0x2a3430, hemi: 1.3, sunColor: 0xe8ecef, sun: 1.6, sunDir: [300, 700, -400],
+    fogAbove: 0x9aa6ad, fogAboveDensity: 0.0009, skyTop: 0x6e7f8c, skyHorizon: 0xb4bec4, sea: 0x2a4248, stars: false, rays: 0.5,
+  },
+  baltic_night: {
+    sky: true, light: 0.2, shallow: 0x0c2a22, deep: 0x020806, fogMul: 2.1,
+    hemiSky: 0x4a5a7a, hemiGround: 0x080c0a, hemi: 0.5, sunColor: 0xa8b8ff, sun: 0.6, sunDir: [-300, 600, -700],
+    fogAbove: 0x101a24, fogAboveDensity: 0.0012, skyTop: 0x02050c, skyHorizon: 0x1a2634, sea: 0x0b161c, stars: true, rays: 0,
+  },
   arcade: {
     sky: false, light: 1, shallow: 0x1d7a96, deep: 0x03141f,
     hemiSky: 0x8fd8f0, hemiGround: 0x0a1a20, hemi: 1.6, sunColor: 0xc8f0ff, sun: 1.8, sunDir: [80, 300, 40],
@@ -241,7 +305,7 @@ transformed.z += cos(uTime * 0.8 + ph * 1.3) * 1.6 * bend;`);
     }
     terrainGroup = new THREE.Group();
     for (const k of Object.keys(landmarks)) delete landmarks[k];
-    const cfg = { arcade: [1900, 190], ocean: [9000, 110], coastal: [7600, 220] }[profile];
+    const cfg = { arcade: [1900, 190], ocean: [9000, 110], coastal: [7600, 220], arctic: [15000, 90], baltic: [11000, 200] }[profile];
     const [SIZE, SEG] = cfg;
     const tgeo = new THREE.PlaneGeometry(SIZE, SIZE, SEG, SEG);
     tgeo.rotateX(-Math.PI / 2);
@@ -272,10 +336,11 @@ transformed.z += cos(uTime * 0.8 + ph * 1.3) * 1.6 * bend;`);
     // Rocks & kelp: only where the seabed is visible
     const placeRandom = profile === 'arcade'
       ? () => { const a = Math.random() * Math.PI * 2, r = Math.sqrt(Math.random()) * 720; return [Math.cos(a) * r, Math.sin(a) * r]; }
-      : () => [-600 + Math.random() * 2600, -1700 + Math.random() * 3400];
+      : profile === 'baltic' ? () => [(Math.random() - 0.5) * 9000, (Math.random() - 0.5) * 9000]
+        : () => [-600 + Math.random() * 2600, -1700 + Math.random() * 3400];
     const okDepth = (h, lo, hi) => profile === 'arcade' || (h > lo && h < hi);
-    if (profile !== 'ocean') {
-      const ROCKS = profile === 'arcade' ? 320 : 420;
+    if (profile !== 'ocean' && profile !== 'arctic') {
+      const ROCKS = profile === 'arcade' ? 320 : profile === 'baltic' ? 900 : 420;
       const rocks = new THREE.InstancedMesh(rockGeo, rockMat, ROCKS);
       let n = 0;
       for (let t = 0; t < ROCKS * 30 && n < ROCKS; t++) {
@@ -313,7 +378,49 @@ transformed.z += cos(uTime * 0.8 + ph * 1.3) * 1.6 * bend;`);
       terrainGroup.add(kelp);
     }
     if (profile === 'coastal') buildCoastDeco();
+    if (profile === 'arctic') buildIce();
     scene.add(terrainGroup);
+  }
+
+  // Ice canopy (underside visible from below) with a polynya hole and hanging pressure-ridge keels.
+  function buildIce() {
+    const S = 7500, P = ICE.polynya;
+    const shape = new THREE.Shape();
+    shape.moveTo(-S, -S); shape.lineTo(S, -S); shape.lineTo(S, S); shape.lineTo(-S, S); shape.lineTo(-S, -S);
+    const hole = new THREE.Path();
+    hole.absarc(P.x, P.z, P.r, 0, Math.PI * 2, true);
+    shape.holes.push(hole);
+    const g = new THREE.ShapeGeometry(shape, 48);
+    g.rotateX(Math.PI / 2);
+    const iceMat = new THREE.MeshStandardMaterial({ color: 0xcfe6ee, emissive: 0x1a3a48, roughness: 0.95, side: THREE.DoubleSide });
+    const ice = new THREE.Mesh(g, iceMat);
+    ice.position.y = -2.5;
+    terrainGroup.add(ice);
+    const keelGeo = new THREE.ConeGeometry(1, 1, 7, 1);
+    keelGeo.rotateX(Math.PI); // apex down
+    keelGeo.translate(0, -0.5, 0);
+    const keels = new THREE.InstancedMesh(keelGeo, new THREE.MeshStandardMaterial({ color: 0xb7d6e2, emissive: 0x10303c, roughness: 1, flatShading: true }), ICE.keels.length * 3);
+    let n = 0;
+    for (const k of ICE.keels) {
+      for (let j = 0; j < 3; j++) {
+        const ox = (Math.random() - 0.5) * k.r * 0.7, oz = (Math.random() - 0.5) * k.r * 0.7;
+        p3.set(k.x + ox, -2.5, k.z + oz);
+        q.setFromEuler(e.set(0, Math.random() * 6.28, 0));
+        const sh = j === 0 ? 1 : 0.6;
+        sc.set(k.r * (j === 0 ? 0.8 : 0.45), k.d * sh, k.r * (j === 0 ? 0.55 : 0.35));
+        keels.setMatrixAt(n++, m4.compose(p3, q, sc));
+      }
+    }
+    keels.count = n;
+    terrainGroup.add(keels);
+    // Polynya: open water with floating floes
+    const floeMat = new THREE.MeshStandardMaterial({ color: 0xe8f2f6, roughness: 1, side: THREE.DoubleSide });
+    for (let i = 0; i < 7; i++) {
+      const a = Math.random() * Math.PI * 2, d = Math.random() * P.r * 0.8;
+      const f = new THREE.Mesh(new THREE.CylinderGeometry(6 + Math.random() * 10, 6 + Math.random() * 10, 2, 6), floeMat);
+      f.position.set(P.x + Math.cos(a) * d, -0.6, P.z + Math.sin(a) * d);
+      terrainGroup.add(f);
+    }
   }
 
   // Lighthouse, harbour town, pier.
@@ -470,6 +577,8 @@ transformed.z += cos(uTime * 0.8 + ph * 1.3) * 1.6 * bend;`);
     stars.visible = env.stars;
     uniforms.uCaustic.value = env.light;
     if (landmarks.lighthouse) landmarks.lighthouse.lamp.visible = env.light < 0.7;
+    surface.visible = !env.ice;
+    seaTop.visible = !env.ice;
   }
 
   function setProfile(name, envName) {
@@ -504,12 +613,12 @@ transformed.z += cos(uTime * 0.8 + ph * 1.3) * 1.6 * bend;`);
       const t = smoothstep(0, 230, depth);
       scene.fog.color.copy(shallow).lerp(deep, t).lerp(danger, dangerLevel * 0.35);
       scene.background.copy(scene.fog.color);
-      scene.fog.density = 0.0042 + t * 0.0016;
+      scene.fog.density = (0.0042 + t * 0.0016) * (env.fogMul || 1);
       hemi.intensity = (1.6 - t * 1.05) * env.light;
       sun.intensity = (1.8 - t * 1.35) * env.light;
       snow.visible = true;
       snell.position.x = cp.x; snell.position.z = cp.z;
-      snell.material.opacity = 0.55 * (1 - smoothstep(30, 160, depth)) * env.light;
+      snell.material.opacity = env.ice ? 0 : 0.55 * (1 - smoothstep(30, 160, depth)) * env.light;
       const rayFade = (1 - smoothstep(40, 210, depth)) * env.rays;
       for (const r of rays) {
         const dx = r.position.x - cp.x, dz = r.position.z - cp.z;

@@ -7,6 +7,9 @@ import { SoundSystem } from './audio.js';
 import { HUD } from './hud.js';
 import { Player, EnemySub, Destroyer, Mine, Pickup, pickupKind, Wreck, rand, clamp, volAt, angleWrap } from './entities.js';
 import { WW2, MISSIONS, getBest } from './ww2/mode.js';
+import { MODERN, MODERN_MISSIONS, getModernBest } from './modern/mode3.js';
+// Simulation modes share one interface: start, step, keydown, mouseDown, mouseDrag, wheel, teardown, endPatrol
+const SIMS = { ww2: WW2, modern: MODERN };
 
 // ---------- renderer / scene ----------
 const canvas = document.getElementById('game');
@@ -53,9 +56,9 @@ addEventListener('keydown', (e) => {
   if (e.repeat) return;
   const missionsOpen = !ui.missions.classList.contains('hidden');
   if (missionsOpen && e.code === 'Escape') { showMenu(); return; }
-  if (G.state === 'playing' && G.mode === 'ww2') {
+  if (G.state === 'playing' && SIMS[G.mode]) {
     if (e.code === 'KeyP' || e.code === 'Escape') setPaused(true);
-    else WW2.keydown(e);
+    else SIMS[G.mode].keydown(e);
   } else if (G.state === 'playing') {
     if (e.code === 'Space') G.player.fire();
     if (e.code === 'KeyQ') G.player.dropDecoy();
@@ -76,7 +79,7 @@ addEventListener('blur', () => {
 });
 canvas.addEventListener('mousedown', (e) => {
   if (e.button === 0) {
-    if (G.mode === 'ww2') WW2.mouseDown(0);
+    if (SIMS[G.mode]) SIMS[G.mode].mouseDown(0);
     else { firing = true; if (G.state === 'playing') G.player.fire(); }
   }
   if (e.button === 2) rmb = true;
@@ -87,14 +90,14 @@ addEventListener('mouseup', (e) => {
 });
 addEventListener('mousemove', (e) => {
   if (!rmb) return;
-  if (G.mode === 'ww2') { WW2.mouseDrag(e.movementX, e.movementY); return; }
+  if (SIMS[G.mode]) { SIMS[G.mode].mouseDrag(e.movementX, e.movementY); return; }
   orbitYaw -= e.movementX * 0.006;
   orbitPitch = clamp(orbitPitch + e.movementY * 0.004, -0.5, 1.0);
 });
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 canvas.addEventListener('wheel', (e) => {
   e.preventDefault();
-  if (G.mode === 'ww2') { WW2.wheel(e.deltaY); return; }
+  if (SIMS[G.mode]) { SIMS[G.mode].wheel(e.deltaY); return; }
   G.camDist = clamp(G.camDist + Math.sign(e.deltaY) * 3, 12, 60);
 }, { passive: false });
 
@@ -129,21 +132,44 @@ ui.hiscore.textContent = getHi().toLocaleString();
 document.getElementById('startBtn').addEventListener('click', startGame);
 document.getElementById('restartBtn').addEventListener('click', () => restart());
 document.getElementById('resumeBtn').addEventListener('click', () => setPaused(false));
-document.getElementById('ww2Btn').addEventListener('click', showMissions);
+document.getElementById('ww2Btn').addEventListener('click', () => showMissions('ww2'));
+document.getElementById('modernBtn').addEventListener('click', () => showMissions('modern'));
 document.getElementById('missionsBack').addEventListener('click', showMenu);
 document.getElementById('overMenuBtn').addEventListener('click', showMenu);
 document.getElementById('pauseMenuBtn').addEventListener('click', showMenu);
-document.getElementById('endPatrolBtn').addEventListener('click', () => { setPaused(false); WW2.endPatrol(); });
+document.getElementById('endPatrolBtn').addEventListener('click', () => { setPaused(false); if (SIMS[G.mode]) SIMS[G.mode].endPatrol(); });
 
 let lastMission = null;
 function restart() {
-  if (G.mode === 'ww2' && lastMission) startWW2(lastMission);
+  if (SIMS[G.mode] && lastMission) startSim(G.mode, lastMission);
   else startGame();
 }
 
-function showMissions() {
+function showMissions(era = 'ww2') {
   G.audio.init();
   ui.missionList.replaceChildren();
+  ui.missions.dataset.era = era;
+  document.getElementById('missionsTitle').textContent = era === 'modern' ? 'SILENT WAR' : 'WWII PATROL';
+  document.getElementById('missionsTag').textContent = era === 'modern' ? 'Cold War to grey-zone hybrid war · choose your operation' : 'Choose your patrol';
+  if (era === 'modern') {
+    for (const m of MODERN_MISSIONS) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      const t = document.createElement('b'); t.textContent = m.name;
+      const w = document.createElement('span'); w.className = 'when'; w.textContent = `${m.when} · ${m.boat.toUpperCase()}`;
+      const d = document.createElement('span'); d.textContent = m.desc;
+      const o = document.createElement('span'); o.className = 'obj';
+      const best = getModernBest(m.id);
+      o.textContent = `Goal: ${m.goal}${best ? ` · best ${best.toLocaleString()}` : ''}`;
+      b.append(t, w, d, o);
+      b.addEventListener('click', () => startSim('modern', m.id));
+      ui.missionList.append(b);
+    }
+    ui.menu.classList.add('hidden');
+    ui.missions.classList.remove('hidden');
+    ui.missionList.firstChild.focus();
+    return;
+  }
   for (const m of MISSIONS) {
     const b = document.createElement('button');
     b.type = 'button';
@@ -159,7 +185,7 @@ function showMissions() {
     const best = getBest(m.id);
     o.textContent = `Objective: ${m.objective.grt ? `${m.objective.grt.toLocaleString()} GRT` : `sink ${m.objective.ships} ships`}${best ? ` · best ${best.toLocaleString()} GRT` : ''}`;
     b.append(t, w, d, o);
-    b.addEventListener('click', () => startWW2(m.id));
+    b.addEventListener('click', () => startSim('ww2', m.id));
     ui.missionList.append(b);
   }
   ui.menu.classList.add('hidden');
@@ -167,20 +193,24 @@ function showMissions() {
   ui.missionList.firstChild.focus();
 }
 
-function startWW2(id) {
+function startSim(mode, id) {
   G.audio.init();
   if (G.audio.ctx && G.audio.ctx.state === 'suspended') G.audio.ctx.resume();
+  if (G.mode !== mode) leaveWW2();
+  else SIMS[mode].clear();
   clearEntities();
   for (const o of [ui.menu, ui.missions, ui.over, ui.pause]) o.classList.add('hidden');
   lastMission = id;
-  WW2.start(id, { tdcAssist: ui.tdc.checked });
+  if (mode === 'ww2') WW2.start(id, { tdcAssist: ui.tdc.checked });
+  else SIMS[mode].start(id);
   last = performance.now();
   canvas.focus();
 }
+const startWW2 = (id) => startSim('ww2', id);
 
 function leaveWW2() {
-  if (G.mode !== 'ww2') return;
-  WW2.teardown();
+  if (!SIMS[G.mode]) return;
+  SIMS[G.mode].teardown();
   G.mode = 'arcade';
   installArcade();
   ui.goTitle.textContent = 'HULL BREACHED';
@@ -534,7 +564,7 @@ function prune(list) {
 }
 
 function step(dt) {
-  if (G.mode === 'ww2' && (G.state === 'playing' || G.state === 'dying')) { WW2.step(dt); return; }
+  if (SIMS[G.mode] && (G.state === 'playing' || G.state === 'dying')) { SIMS[G.mode].step(dt); return; }
   const P = G.player;
   const active = G.state === 'playing' || G.state === 'dying';
   if (active) {
@@ -618,8 +648,9 @@ function frame(now) {
     G.world.update(dt, camera, G.time, 0);
   }
   renderer.render(scene, camera);
+  if (G.afterRender) G.afterRender(); // e.g. periscope photos need the freshly rendered frame
 }
 requestAnimationFrame(frame);
 
 // Debug/testing hook (harmless in production)
-window.__DEEPSTRIKE__ = { G, startGame, startWW2, showMenu, WW2, angleWrap };
+window.__DEEPSTRIKE__ = { G, startGame, startWW2, startSim, showMenu, WW2, MODERN, angleWrap };

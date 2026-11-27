@@ -433,4 +433,76 @@ export class SoundSystem {
     this._tone('sawtooth', 62, t, 0.6, 0.12 * vol, 2.8, [this.sfx], 31);
     this._tone('square', 140, t + 0.8, 0.2, 0.04 * vol, 1.5, [this.sfx], 90);
   }
+
+  // ================= Modern-era sounds =================
+  whale(vol = 1) {
+    if (!this.ready || vol < 0.02) return;
+    const c = this.ctx, t = c.currentTime;
+    for (let i = 0; i < 3; i++) {
+      const o = c.createOscillator();
+      o.type = 'sine';
+      const t0 = t + i * 1.6, f0 = 180 + Math.random() * 200;
+      o.frequency.setValueAtTime(f0, t0);
+      o.frequency.exponentialRampToValueAtTime(f0 * (1.6 + Math.random()), t0 + 0.9);
+      o.frequency.exponentialRampToValueAtTime(f0 * 0.7, t0 + 1.5);
+      const vib = c.createOscillator();
+      vib.frequency.value = 6;
+      const vg = c.createGain();
+      vg.gain.value = 8;
+      vib.connect(vg).connect(o.frequency);
+      const g = c.createGain();
+      this._env(g.gain, t0, 0.3, 0.12 * vol, 1.3);
+      o.connect(g);
+      g.connect(this.verb);
+      g.connect(this.sfx);
+      o.start(t0); vib.start(t0);
+      o.stop(t0 + 1.8); vib.stop(t0 + 1.8);
+    }
+  }
+
+  iceCrack(vol = 0.5) {
+    if (!this.ready) return;
+    const c = this.ctx, t = c.currentTime;
+    const n = this._noise(t, 0.5);
+    const bp = c.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.value = 300 + Math.random() * 900;
+    bp.Q.value = 3;
+    const g = c.createGain();
+    this._env(g.gain, t, 0.003, 0.4 * vol, 0.35);
+    n.connect(bp).connect(g);
+    g.connect(this.verb);
+    g.connect(this.sfx);
+    this._tone('triangle', 60 + Math.random() * 40, t, 0.01, 0.08 * vol, 1.2, [this.verb], 35);
+  }
+
+  missile(vol = 1) {
+    if (!this.ready || vol < 0.01) return;
+    const c = this.ctx, t = c.currentTime;
+    const n = this._noise(t, 7);
+    const lp = c.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(900, t);
+    lp.frequency.exponentialRampToValueAtTime(200, t + 7);
+    const g = c.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.9 * vol, t + 0.3);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 7);
+    n.connect(lp).connect(g);
+    g.connect(this.master);
+    g.connect(this.verb);
+  }
+
+  shutter() {
+    if (!this.ready) return;
+    const t = this.ctx.currentTime;
+    this._tone('square', 2400, t, 0.001, 0.08, 0.03, [this.master]);
+    this._tone('square', 1800, t + 0.06, 0.001, 0.06, 0.03, [this.master]);
+  }
+
+  transmit() {
+    if (!this.ready) return;
+    const t = this.ctx.currentTime;
+    for (let i = 0; i < 10; i++) this._tone('square', i % 2 ? 1400 : 1900, t + i * 0.09, 0.002, 0.06, 0.06, [this.master]);
+  }
 }
